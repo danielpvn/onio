@@ -1,0 +1,11 @@
+{
+  "name": "onio",
+  "productName": "Onio",
+  "version": "0.2.0",
+  "description": "Ilha no topo da tela",
+  "author": "danielpvn",
+  "main": "main.js",
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}

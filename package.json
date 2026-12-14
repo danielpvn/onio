@@ -1,0 +1,12 @@
+{
+  "name": "onio-projeto",
+  "private": true,
+  "scripts": {
+    "abrir": "electron app",
+    "instalador": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

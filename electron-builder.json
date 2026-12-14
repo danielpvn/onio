@@ -1,0 +1,10 @@
+{
+  "appId": "app.onio.ilha",
+  "productName": "Onio",
+  "directories": { "app": "app", "output": "saida", "buildResources": "build" },
+  "asar": false,
+  "npmRebuild": false,
+  "win": { "target": "nsis", "icon": "build/icon.png" },
+  "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Onio-Instalar.exe", "include": "build/remover.nsh", "shortcutName": "Onio" },
+  "publish": { "provider": "github", "owner": "danielpvn", "repo": "onio" }
+}
