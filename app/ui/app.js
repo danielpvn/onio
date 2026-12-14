@@ -147,11 +147,22 @@ function desenharPergunta() {
 lume.ouvir('pergunta', (q) => { viva = q; perguntaViva = !!q; humor(); if (q) desenharPergunta(); else desenharSessoes(ultimaLista); });
 
 lume.ouvir('claude', desenharSessoes);
+
+// Aviso mandado pelo chat do app (ferramenta MCP): fica um pouco na aba Claude.
+let recadoAte = 0;
+lume.ouvir('aviso', (a) => {
+  if (viva) return;
+  recadoAte = Date.now() + 8000;
+  const card = criar('div', 'card pergunta-card'), cabeca = criar('div', 'cabeca');
+  cabeca.append(criar('i', 'bolinha pronto'), criar('strong', '', a.titulo));
+  card.append(cabeca, criar('p', '', a.texto));
+  $('aba-claude').replaceChildren(card);
+});
 function desenharSessoes(lista) {
   ultimaLista = lista; sessoesAgora = lista; humor();
   const geral = ['pergunta', 'trabalhando', 'pronto', 'parado'].find((e) => lista.some((s) => s.estado === e));
   $('luz').className = viva ? 'pergunta' : geral || '';
-  if (viva) return;
+  if (viva || Date.now() < recadoAte) return;
   // Uma pergunta ocupa a aba inteira, com o texto completo e as opções.
   const q = lista.find((s) => s.estado === 'pergunta');
   if (q) {

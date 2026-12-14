@@ -6,6 +6,7 @@ const fs = require('fs');
 const { sessoes } = require('./claude');
 const criarPerguntas = require('./pergunta');
 const integracao = require('./integracao');
+const chat = require('./chat');
 
 const LARGURA = 600, ALTURA = 244;
 const GATILHO = 120;            // meia largura da faixa do topo que chama a ilha
@@ -185,6 +186,21 @@ async function alternarResposta(item) {
   catch (e) { dialog.showErrorBox('Onio', `Nada foi alterado. Não consegui ler ou gravar as configurações do Claude:\n${e.message}`); }
 }
 
+async function alternarChat(item) {
+  const ligar = item.checked;
+  item.checked = !ligar;
+  const { response } = await dialog.showMessageBox({
+    type: 'question', title: 'Onio', buttons: [ligar ? 'Ligar' : 'Desligar', 'Cancelar'], defaultId: 1, cancelId: 1,
+    message: ligar ? 'Ligar o chat do app do Claude à ilha?' : 'Desligar o chat do app da ilha?',
+    detail: ligar
+      ? `O Onio vai adicionar uma ferramenta local em:\n${chat.arquivos().join('\n') || '(app do Claude não encontrado)'}\n\nCom ela, o chat pode mostrar perguntas e avisos na ilha, quando o Claude decidir usar ou você pedir. Uma cópia do arquivo é guardada antes.\n\nDepois, feche o app do Claude por completo (Sair) e abra de novo.`
+      : `A ferramenta do Onio será removida de:\n${chat.arquivos().join('\n')}\n\nReabra o app do Claude para aplicar.`,
+  });
+  if (response !== 0) return;
+  try { ligar ? chat.ligar(process.execPath) : chat.desligar(); item.checked = ligar; }
+  catch (e) { dialog.showErrorBox('Onio', `Não consegui mudar a configuração do app do Claude:\n${e.message}`); }
+}
+
 const atalhoInicio = () => path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'Onio.lnk');
 function iniciarComWindows(item) {
   try {
@@ -247,7 +263,10 @@ app.whenReady().then(() => {
     if (['tocar', 'proxima', 'anterior'].includes(c)) media?.stdin.write(c + '\n');
   });
 
-  perguntas = criarPerguntas({ aoMudar: (q, respondida) => {
+  perguntas = criarPerguntas({ aoAvisar: (a) => {
+    registrar('aviso recebido do chat');
+    enviar('aviso', a); enviar('aba', 'claude'); alertaAte = Date.now() + 8000; mostrar();
+  }, aoMudar: (q, respondida) => {
     if (respondida) { respondidas.add(respondida); estado.claude = semRespondidas(estado.claude); enviar('claude', estado.claude); }
     registrar(q ? `pergunta recebida do hook ${q.n}/${q.de}` : 'pergunta encerrada');
     enviar('pergunta', q);
@@ -272,6 +291,7 @@ app.whenReady().then(() => {
       opcoes.mini = i.checked; fs.writeFileSync(arquivoOpcoes(), JSON.stringify(opcoes)); enviar('mini', opcoes.mini && !telaCheia);
     } },
     { label: 'Responder o Claude pela ilha', type: 'checkbox', checked: integracao.ativa(), click: alternarResposta },
+    { label: 'Ligar o chat do app do Claude', type: 'checkbox', checked: chat.ligado(), click: alternarChat },
     { label: 'Abrir junto com o Windows', type: 'checkbox', checked: fs.existsSync(atalhoInicio()), click: iniciarComWindows },
     { type: 'separator' },
     { label: `Onio ${app.getVersion()}`, enabled: false },

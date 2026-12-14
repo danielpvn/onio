@@ -6,7 +6,7 @@ const ESPERA = 60000;
 const ESPERA_ESCREVENDO = 180000;   // começou a digitar: dá mais tempo
 const tamanho = (f) => { try { return fs.statSync(f).size; } catch { return 0; } };
 
-module.exports = function criarPerguntas({ aoMudar }) {
+module.exports = function criarPerguntas({ aoMudar, aoAvisar }) {
   let atual = null;
 
   function encerrar(resposta) {
@@ -32,6 +32,10 @@ module.exports = function criarPerguntas({ aoMudar }) {
       let pedido;
       try { pedido = JSON.parse(texto); } catch { return conexao.end(); }
       texto = '';
+      if (pedido.tipo === 'aviso') {
+        aoAvisar?.({ titulo: String(pedido.titulo || 'Chat do Claude').slice(0, 80), texto: String(pedido.texto || '').slice(0, 300) });
+        return conexao.end(JSON.stringify({ ok: true }));
+      }
       if (atual || !api.ativo()) return conexao.end(JSON.stringify({ passar: true }));
       if (pedido.tipo === 'texto') {
         atual = { conexao, tipo: 'texto', texto: String(pedido.texto), vez: ++vez, registro: pedido.registro, inicio: tamanho(pedido.registro), relogio: setTimeout(() => encerrar({ passar: true }), ESPERA) };

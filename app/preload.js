@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('lume', {
-  ouvir: (canal, fn) => ['visivel', 'mouse', 'musica', 'bateria', 'claude', 'aba', 'pergunta', 'mini'].includes(canal) && ipcRenderer.on(canal, (_e, d) => fn(d)),
+  ouvir: (canal, fn) => ['visivel', 'mouse', 'musica', 'bateria', 'claude', 'aba', 'pergunta', 'mini', 'aviso'].includes(canal) && ipcRenderer.on(canal, (_e, d) => fn(d)),
   comando: (c) => ipcRenderer.send('comando', c),
   responder: (n, i) => ipcRenderer.send('responder', n, i),
   passar: () => ipcRenderer.send('passar'),

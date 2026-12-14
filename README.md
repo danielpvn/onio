@@ -11,7 +11,7 @@ As próximas versões são baixadas e instaladas sozinhas.
 ## Usar
 
 - Encoste o mouse no meio da borda de cima da tela (ou Ctrl+Alt+L).
-- No ícone perto do relógio: abrir junto com o Windows, responder o Claude pela ilha, sair.
+- No ícone perto do relógio: abrir junto com o Windows, responder o Claude pela ilha, ligar o chat do app do Claude, sair.
 
 ## O que ele acessa
 
@@ -19,5 +19,7 @@ As próximas versões são baixadas e instaladas sozinhas.
 - A música tocando e a bateria dos aparelhos, pelo próprio Windows.
 - A internet, apenas para procurar versão nova no GitHub.
 - "Responder o Claude pela ilha" adiciona hooks ao `settings.json` do Claude Code, só depois de você confirmar.
+
+- "Ligar o chat do app do Claude" adiciona uma ferramenta local (MCP) à configuração do app, também só com confirmação.
 
 Bateria: aparelhos Bluetooth que informam a carga ao Windows e o mouse Darmoshark M3 pelo dongle.
