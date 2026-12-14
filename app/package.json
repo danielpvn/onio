@@ -1,7 +1,7 @@
 {
   "name": "onio",
   "productName": "Onio",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Ilha no topo da tela",
   "author": "danielpvn",
   "main": "main.js",
