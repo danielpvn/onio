@@ -23,3 +23,38 @@ As próximas versões são baixadas e instaladas sozinhas.
 - "Ligar o chat do app do Claude" adiciona uma ferramenta local (MCP) à configuração do app, também só com confirmação.
 
 Bateria: aparelhos Bluetooth que informam a carga ao Windows e o mouse Darmoshark M3 pelo dongle.
+
+## Quer melhorar? Faça um fork
+
+O projeto é aberto (licença MIT): você pode copiar, mudar e distribuir, inclusive uma versão sua.
+
+```powershell
+git clone https://github.com/SEU-USUARIO/onio
+cd onio
+npm install
+cd app
+npm install
+cd ..
+npm run abrir
+```
+
+- `npm run abrir` abre a ilha direto do código, sem instalar.
+- `npm run instalador` gera o `Onio-Instalar.exe` em `saida\`.
+
+### Onde fica cada coisa (pasta `app`)
+
+| Arquivo | O que faz |
+|---|---|
+| `main.js` | janela, ícone da bandeja, gatilho do topo da tela, alertas |
+| `ui/` | a aparência da ilha (HTML, CSS e JS) |
+| `helpers/` | scripts do PowerShell: música, bateria e clique do mouse |
+| `claude.js` | lê os registros do Claude Code para mostrar as sessões |
+| `pergunta.js`, `hook.ps1` | perguntas do Claude respondidas pela ilha |
+| `mcp.js`, `chat.js` | ferramenta para o chat do app do Claude |
+| `integracao.js` | liga e desliga os hooks nas configurações do Claude Code |
+
+### Se for publicar a sua versão
+
+O instalador procura atualizações em `danielpvn/onio`. No seu fork, troque `owner` e `repo` em `electron-builder.json` (seção `publish`); senão quem instalar a sua versão receberia as atualizações da original. Para publicar, aumente `version` em `app/package.json`, faça o commit e rode `publicar.ps1` (precisa do `gh` logado).
+
+Ideias que ficaram de fora: Permitir/Negar permissões do Claude pela ilha, aviso do Muse, desfoque de vidro de verdade, aviso de bateria baixa, troca de saída de áudio, ícones para mais tipos de aparelho e leitura de bateria de outras marcas de dongle.
