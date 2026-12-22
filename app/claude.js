@@ -6,10 +6,12 @@ const os = require('os');
 const RAIZ = process.env.LUME_CLAUDE_DIR || path.join(os.homedir(), '.claude', 'projects');
 const JANELA = 2 * 3600e3;      // mostra sessões com atividade nas últimas 2 horas
 const FINAL = 512 * 1024;       // lê só o fim de cada arquivo
+const FINAL_GRANDE = 4 * 1024 * 1024;   // se o fim só tem anotações internas, olha mais para trás
+const SEM_NOVIDADE = 20 * 60;   // "trabalhando" sem nenhuma mensagem nova há tanto tempo vira "parado"
 const cache = new Map();
 
-function lerFinal(arquivo, tamanho) {
-  const n = Math.min(tamanho, FINAL), buf = Buffer.alloc(n), fd = fs.openSync(arquivo, 'r');
+function lerFinal(arquivo, tamanho, limite = FINAL) {
+  const n = Math.min(tamanho, limite), buf = Buffer.alloc(n), fd = fs.openSync(arquivo, 'r');
   try { fs.readSync(fd, buf, 0, n, tamanho - n); } finally { fs.closeSync(fd); }
   const linhas = buf.toString('utf8').split('\n');
   if (n < tamanho) linhas.shift();   // primeira linha veio cortada
@@ -38,6 +40,8 @@ function analisar(linhas) {
     let o; try { o = JSON.parse(linha); } catch { continue; }
     if (o.type === 'custom-title') s.titulo = o.customTitle;
     if (o.cwd) s.pasta = path.basename(o.cwd);
+    // O horário vem da última mensagem, não do arquivo: o app anota coisas no arquivo mesmo sem ninguém trabalhando.
+    if ((o.type === 'user' || o.type === 'assistant') && o.timestamp) s.ultimaMsg = Date.parse(o.timestamp) || s.ultimaMsg;
     if (o.isSidechain || !o.message || (o.type !== 'user' && o.type !== 'assistant')) continue;
     const blocos = typeof o.message.content === 'string' ? [{ type: 'text', text: o.message.content }] : o.message.content || [];
     for (const b of blocos) {
@@ -96,8 +100,14 @@ function sessoes() {
         const arquivo = path.join(dir, nome), st = fs.statSync(arquivo);
         if (Date.now() - st.mtimeMs > JANELA) continue;
         let c = cache.get(arquivo);
-        if (!c || c.mtime !== st.mtimeMs) cache.set(arquivo, (c = { mtime: st.mtimeMs, dados: analisar(lerFinal(arquivo, st.size)) }));
-        const s = { ...c.dados, id: nome, parado_ha: Math.round((Date.now() - st.mtimeMs) / 1000) };
+        if (!c || c.mtime !== st.mtimeMs) {
+          let dados = analisar(lerFinal(arquivo, st.size));
+          if (!dados.ultimaMsg && st.size > FINAL) dados = analisar(lerFinal(arquivo, st.size, FINAL_GRANDE));
+          cache.set(arquivo, (c = { mtime: st.mtimeMs, dados }));
+        }
+        if (!c.dados.ultimaMsg || Date.now() - c.dados.ultimaMsg > JANELA) continue;
+        const s = { ...c.dados, id: nome, parado_ha: Math.max(0, Math.round((Date.now() - c.dados.ultimaMsg) / 1000)) };
+        if (s.estado === 'trabalhando' && s.parado_ha > SEM_NOVIDADE) { s.estado = 'parado'; s.fazendo = `Sem novidade há ${Math.round(s.parado_ha / 60)} min`; }
         s.titulo = curto(s.titulo || s.pasta || 'Sessão', 40);
         achadas.push(s);
       } catch { /* arquivo em uso: tenta na próxima volta */ }
