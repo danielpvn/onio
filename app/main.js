@@ -28,8 +28,9 @@ const posicionar = () => {
 };
 const enviar = (canal, dados) => win && !win.isDestroyed() && win.webContents.send(canal, dados);
 
+const fechando = () => !win || win.isDestroyed();   // o app está saindo: a janela já se foi
 function mostrar() {
-  if (visivel) return;
+  if (visivel || fechando()) return;
   visivel = true; foraDesde = 0; dentroDesde = 0; olhou = false;
   registrar('ilha abriu');
   mouse?.stdin.write('on\n');
@@ -42,7 +43,7 @@ function mostrar() {
 }
 // A janela fica sempre aberta (transparente e sem capturar cliques): assim a animação não pisca.
 function esconder() {
-  if (!visivel) return;
+  if (!visivel || fechando()) return;
   visivel = false; fixada = false;
   mouse?.stdin.write('off\n');
   win.setIgnoreMouseEvents(true);
@@ -53,11 +54,11 @@ function esconder() {
 // Se o Windows viu o botão descer em cima da ilha e a janela não, repassamos o clique por dentro.
 let mouse, ultimoToque = 0;
 function aoApertar(ponto = screen.getCursorScreenPoint()) {
-  if (!visivel) return;
+  if (!visivel || fechando()) return;
   const w = win.getBounds(), x = ponto.x - w.x, y = ponto.y - w.y, quando = Date.now();
   if (x < 20 || x > w.width - 20 || y < 0 || y > w.height - 12) return;
   setTimeout(() => {
-    if (!visivel || ultimoToque > quando - 250) return;   // o clique normal chegou
+    if (!visivel || fechando() || ultimoToque > quando - 250) return;   // o clique normal chegou
     registrar('clique não chegou na janela; repassado');
     for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) win.webContents.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 });
   }, 180);
@@ -72,6 +73,7 @@ function ligarMouse() {
 
 let ultimoMouse = '', dentroDesde = 0, olhou = false;   // olhou: o mouse ficou um instante na ilha
 function vigiarMouse() {
+  if (fechando()) return;
   const p = screen.getCursorScreenPoint();
   const b = screen.getPrimaryDisplay().bounds;
   const agora = Date.now();
@@ -233,19 +235,47 @@ function iniciarComWindows(item) {
 }
 
 // Atualização automática (só no app instalado): baixa sozinha e instala quando a ilha está quieta.
-let versaoNova = null, atualizador = null;
+// Pelo menu ("Procurar atualização") a pessoa não espera: a ilha conta o que está acontecendo e instala ao terminar.
+let versaoNova = null, atualizador = null, pediuAtualizar = false;
+function recado(titulo, texto) {
+  enviar('aviso', { titulo, texto }); enviar('aba', 'claude'); alertaAte = Date.now() + 8000; mostrar();
+}
+function instalarJa() {
+  pediuAtualizar = false;
+  if (perguntas.atual()) return;   // tem pergunta esperando: instala depois, quando a ilha ficar quieta
+  recado(`Instalando o Onio ${versaoNova}`, 'A ilha fecha e volta sozinha em alguns segundos.');
+  setTimeout(() => atualizador.quitAndInstall(true, true), 3000);
+}
+function procurarAgora() {
+  if (versaoNova) return instalarJa();
+  pediuAtualizar = true;
+  recado('Procurando atualização', 'Só um instante...');
+  atualizador.checkForUpdates().catch(() => {});   // o resultado chega pelos avisos abaixo
+}
 function ligarAtualizacao() {
   if (!app.isPackaged) return;
   atualizador = require('electron-updater').autoUpdater;
   const soBaixar = !!process.env.LUME_SEM_INSTALAR;   // teste
   atualizador.autoInstallOnAppQuit = !soBaixar;
-  atualizador.on('error', (e) => registrar(`atualização: ${String(e.message).split('\n')[0].slice(0, 150)}`));
-  atualizador.on('update-available', (i) => registrar(`atualização: baixando ${i.version}`));
-  atualizador.on('update-not-available', () => registrar('atualização: já é a mais recente'));
+  atualizador.on('error', (e) => {
+    registrar(`atualização: ${String(e.message).split('\n')[0].slice(0, 150)}`);
+    if (pediuAtualizar) recado('Não deu para atualizar', 'Confira a internet e tente de novo pelo menu do Onio.');
+    pediuAtualizar = false;
+  });
+  atualizador.on('update-available', (i) => {
+    registrar(`atualização: baixando ${i.version}`);
+    if (pediuAtualizar) recado(`Baixando o Onio ${i.version}`, 'Pode continuar usando o PC. Ele instala sozinho quando terminar.');
+  });
+  atualizador.on('update-not-available', () => {
+    registrar('atualização: já é a mais recente');
+    if (pediuAtualizar) recado('Tudo certo', `Você já está na versão mais recente (${app.getVersion()}).`);
+    pediuAtualizar = false;
+  });
   atualizador.on('update-downloaded', (i) => {
     registrar(`atualização: ${i.version} baixada`);
     if (versaoNova || soBaixar) return;
     versaoNova = i.version;
+    if (pediuAtualizar) instalarJa();
     setInterval(() => { if (!visivel && !telaCheia && !perguntas.atual()) atualizador.quitAndInstall(true, true); }, 30000);
   });
   const procurar = () => atualizador.checkForUpdates().catch(() => {});
@@ -321,6 +351,7 @@ app.whenReady().then(() => {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Mostrar a ilha (Ctrl+Alt+L)', click: () => { fixada = true; mostrar(); } },
     { label: 'Atualizar bateria', click: lerBateria },
+    ...(app.isPackaged ? [{ label: 'Procurar atualização', click: procurarAgora }] : []),   // a cópia de desenvolvimento não se atualiza
     { label: 'Avisar quando o Claude perguntar ou terminar', type: 'checkbox', checked: true, click: (i) => (avisar = i.checked) },
     { label: 'Mostrar no topo quando o Claude estiver trabalhando', type: 'checkbox', checked: opcoes.mini, click: (i) => {
       opcoes.mini = i.checked; fs.writeFileSync(arquivoOpcoes(), JSON.stringify(opcoes)); enviar('mini', opcoes.mini && !telaCheia);
