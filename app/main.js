@@ -7,6 +7,7 @@ const { sessoes } = require('./claude');
 const criarPerguntas = require('./pergunta');
 const integracao = require('./integracao');
 const chat = require('./chat');
+const { abrir: abrirNoClaude, abertaNoApp } = require('./abrir');
 
 const LARGURA = 600, ALTURA = 244;
 const GATILHO = 120;            // meia largura da faixa do topo que chama a ilha
@@ -29,7 +30,7 @@ const enviar = (canal, dados) => win && !win.isDestroyed() && win.webContents.se
 
 function mostrar() {
   if (visivel) return;
-  visivel = true; foraDesde = 0;
+  visivel = true; foraDesde = 0; dentroDesde = 0; olhou = false;
   registrar('ilha abriu');
   mouse?.stdin.write('on\n');
   posicionar();
@@ -69,7 +70,7 @@ function ligarMouse() {
   if (visivel) mouse.stdin.write('on\n');
 }
 
-let ultimoMouse = '';
+let ultimoMouse = '', dentroDesde = 0, olhou = false;   // olhou: o mouse ficou um instante na ilha
 function vigiarMouse() {
   const p = screen.getCursorScreenPoint();
   const b = screen.getPrimaryDisplay().bounds;
@@ -85,7 +86,13 @@ function vigiarMouse() {
   const pos = { x: p.x - w.x, y: p.y - w.y };
   if (`${pos.x},${pos.y}` !== ultimoMouse) { ultimoMouse = `${pos.x},${pos.y}`; enviar('mouse', pos); }
   const dentro = p.x >= w.x && p.x <= w.x + w.width && p.y >= w.y && p.y <= w.y + w.height;
-  if (dentro) { fixada = false; perguntaAberta = null; foraDesde = 0; return; }
+  if (dentro) {
+    fixada = false; perguntaAberta = null; foraDesde = 0;
+    dentroDesde ||= agora;
+    if (agora - dentroDesde > 1000) olhou = true;
+    return;
+  }
+  dentroDesde = 0;
   if (fixada || perguntaAberta || perguntas?.atual() || agora < alertaAte) return;             // aberta pelo atalho: espera o mouse passar por ela
   foraDesde ||= agora;
   if (agora - foraDesde >= ESPERA_FECHAR) esconder();
@@ -132,6 +139,22 @@ function semRespondidas(lista) {
     ? { ...s, estado: 'trabalhando', pergunta: '', opcoes: [], fazendo: 'Pensando' } : s));
 }
 
+// Conversa terminada sai da ilha depois de vista: clicada, vista aqui ou aberta no app. Se trabalhar de novo, volta.
+const vistas = new Map();   // id -> horário da última mensagem que a pessoa já viu
+const quieta = (s) => s.estado === 'pronto' || s.estado === 'parado';
+const jaVista = (s) => quieta(s) && (vistas.get(s.id) >= s.ultimaMsg || abertaNoApp(path.basename(s.id, '.jsonl')) > s.ultimaMsg);
+// Cabem 3: a que terminou por último e as perguntas têm lugar garantido; na tela, a mais recente vem primeiro.
+function naIlha(lista) {
+  const novas = lista.filter((s) => !jaVista(s));
+  const ordem = new Set([novas.find(quieta), ...novas.filter((s) => s.estado === 'pergunta'), ...novas].filter(Boolean));
+  return [...ordem].slice(0, 3).sort((a, b) => a.parado_ha - b.parado_ha);
+}
+function marcarVistas(ids) {
+  for (const s of estado.claude) if (ids.includes(s.id) && quieta(s)) vistas.set(s.id, s.ultimaMsg);
+  estado.claude = naIlha(estado.claude);
+  enviar('claude', estado.claude);
+}
+
 // Pergunta: a ilha desce e fica até você responder (ou passar o mouse por ela). Terminou: só alguns segundos.
 let perguntaAberta = null;
 function lerClaude() {
@@ -149,8 +172,8 @@ function lerClaude() {
   }
   if (perguntaAberta && lista.find((s) => s.id === perguntaAberta)?.estado !== 'pergunta') perguntaAberta = null;
   estadosClaude = new Map(lista.map((s) => [s.id, s.estado]));
-  estado.claude = lista;
-  enviar('claude', lista);
+  estado.claude = naIlha(lista);
+  enviar('claude', estado.claude);
   enviar('mini', opcoes.mini && !telaCheia);
 }
 
@@ -275,7 +298,19 @@ app.whenReady().then(() => {
   } });
   ipcMain.on('responder', (_e, n, i) => { registrar(`clique na opção ${i + 1}`); perguntas.escolher(n, i); });
   ipcMain.on('toque', (_e, onde) => (ultimoToque = Date.now()) && registrar(`toque na ilha em ${String(onde).slice(0, 30)}`));
-  ipcMain.on('passar', () => perguntas.passar());
+  // Leva para a conversa no app do Claude e sai da frente.
+  const irParaClaude = (sessao) => {
+    alertaAte = 0; perguntaAberta = null; esconder();
+    abrirNoClaude(sessao).then((r) => registrar(`abrir no Claude: ${r}`), (e) => registrar(`abrir no Claude falhou: ${String(e.message).slice(0, 100)}`));
+  };
+  ipcMain.on('abrir', (_e, id) => { irParaClaude(path.basename(String(id), '.jsonl')); marcarVistas([String(id)]); });
+  // A ilha fechou: a tela conta quais conversas terminadas estavam aparecendo.
+  ipcMain.on('mostradas', (_e, ids) => { if (olhou && !visivel && Array.isArray(ids)) marcarVistas(ids); });
+  ipcMain.on('passar', (_e, irAoClaude) => {
+    const sessao = perguntas.sessao();
+    perguntas.passar();
+    if (irAoClaude === true) irParaClaude(sessao);
+  });
   ipcMain.on('escrever', (_e, n, t) => { registrar('respondeu por escrito na ilha'); perguntas.escrever(n, t); });
   ipcMain.on('digitando', () => perguntas.digitando());
   // A ilha não pega o teclado; só enquanto a pessoa clica no campo de resposta.

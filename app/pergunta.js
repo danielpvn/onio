@@ -1,6 +1,7 @@
 // Recebe as perguntas do hook e espera o clique na ilha. Uma pergunta por vez.
 const net = require('net');
 const fs = require('fs');
+const path = require('path');
 const PIPE = process.env.LUME_PIPE || '\\\\.\\pipe\\lume-pergunta';
 const ESPERA = 60000;
 const ESPERA_ESCREVENDO = 180000;   // começou a digitar: dá mais tempo
@@ -51,6 +52,7 @@ module.exports = function criarPerguntas({ aoMudar, aoAvisar }) {
   const api = {
     ativo: () => true,
     atual: () => (atual ? vista() : null),
+    sessao: () => (atual?.registro ? path.basename(atual.registro, '.jsonl') : null),   // de qual conversa veio
     escolher(n, indice) {   // n evita que um clique atrasado responda a pergunta seguinte
       if (!atual || atual.tipo === 'texto' || n !== atual.i + 1) return;
       const q = atual.perguntas[atual.i], o = q.options[indice];

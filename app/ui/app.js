@@ -6,7 +6,11 @@ function relogio() {
 }
 relogio(); setInterval(relogio, 1000);
 
-lume.ouvir('visivel', (sim) => $('ilha').classList.toggle('visivel', sim));
+lume.ouvir('visivel', (sim) => {
+  $('ilha').classList.toggle('visivel', sim);
+  // ao fechar, conta quais conversas estavam na tela; espera a animação para o cartão não sumir na sua frente
+  if (!sim && !$('aba-claude').hidden) { const ids = [...document.querySelectorAll('.sessao')].map((c) => c.dataset.id); setTimeout(() => lume.mostradas(ids), 400); }
+});
 
 for (const id of ['bicho-topo', 'bicho-mini']) $(id).replaceWith(Object.assign($('molde-bicho').content.firstElementChild.cloneNode(true), { id }));
 
@@ -117,7 +121,7 @@ let viva = null, ultimaLista = [];
 function desenharPergunta() {
   const card = criar('div', 'card pergunta-card'), cabeca = criar('div', 'cabeca'), opcoes = criar('div', 'opcoes');
   const sair = criar('button', 'sair', 'responder no Claude');
-  sair.onclick = () => lume.passar();
+  sair.onpointerdown = (e) => { if (e.button === 0) lume.passar(true); };   // abre a conversa que perguntou
   cabeca.append(criar('i', 'bolinha pergunta'), criar('strong', '', viva.de > 1 ? `Pergunta ${viva.n} de ${viva.de}` : 'O Claude perguntou'), sair);
   opcoes.append(...viva.opcoes.map((o, i) => {
     const b = criar('button', 'opcao', o), n = viva.n;
@@ -158,19 +162,26 @@ lume.ouvir('aviso', (a) => {
   card.append(cabeca, criar('p', '', a.texto));
   $('aba-claude').replaceChildren(card);
 });
+// Clique no cartão abre aquela conversa. Já no apertar: a lista é redesenhada e o clique completo pode se perder.
+function abrivel(card, s) {
+  card.classList.add('abrivel');
+  card.onpointerdown = (e) => { if (e.button === 0) lume.abrir(s.id); };
+  return card;
+}
 function desenharSessoes(lista) {
   ultimaLista = lista; sessoesAgora = lista; humor();
   const geral = ['pergunta', 'trabalhando', 'pronto', 'parado'].find((e) => lista.some((s) => s.estado === e));
   $('luz').className = viva ? 'pergunta' : geral || '';
   if (viva || Date.now() < recadoAte) return;
-  // Uma pergunta ocupa a aba inteira, com o texto completo e as opções.
-  const q = lista.find((s) => s.estado === 'pergunta');
+  // Pergunta recente (ou sozinha) ocupa a aba inteira, com o texto e as opções. Antiga vira uma linha, para não esconder as outras.
+  const quieta = lista.find((s) => s.estado !== 'trabalhando');
+  const q = quieta?.estado === 'pergunta' && (lista.length === 1 || quieta.parado_ha < 120) ? quieta : null;
   if (q) {
     const card = criar('div', 'card pergunta-card'), cabeca = criar('div', 'cabeca'), opcoes = criar('div', 'opcoes');
-    cabeca.append(criar('i', 'bolinha pergunta'), criar('strong', '', q.titulo), criar('em', '', q.opcoes.length ? 'responda no Claude' : 'só texto: digite no Claude'));
+    cabeca.append(criar('i', 'bolinha pergunta'), criar('strong', '', q.titulo), criar('em', '', 'responder no Claude ›'));
     opcoes.append(...q.opcoes.map((o, i) => criar('span', 'opcao', `${i + 1}. ${o}`)));
     card.append(cabeca, criar('p', '', q.pergunta), opcoes);
-    $('aba-claude').replaceChildren(card);
+    $('aba-claude').replaceChildren(abrivel(card, q));
     return;
   }
   const itens = lista.map((s) => {
@@ -182,16 +193,17 @@ function desenharSessoes(lista) {
       if (s.parado_ha > 90) linha = `Sem novidade há um tempo, pode estar te esperando · ${linha}`;
     }
     const card = criar('div', 'card sessao'), texto = criar('div', 'texto');
+    card.dataset.id = s.id;
     texto.append(criar('strong', '', s.titulo), criar('span', '', linha));
-    card.title = linha;
+    card.title = `${linha}\nClique para abrir no Claude`;
     card.append(criar('i', `bolinha ${s.estado}`), texto, criar('em', '', tempo(s.parado_ha)));
     if (s.estado === 'trabalhando') {
       const barra = criar('i', 'carregando');
       barra.style.setProperty('--atraso', `-${Date.now() % 1400}ms`);   // a lista é redesenhada: a barra continua de onde estava
       card.append(barra);
     }
-    return card;
+    return abrivel(card, s);
   });
-  $('aba-claude').replaceChildren(...(itens.length ? itens : [criar('p', 'vazio', 'Nenhuma sessão do Claude nas últimas 2 horas')]));
+  $('aba-claude').replaceChildren(...(itens.length ? itens : [criar('p', 'vazio', 'Nada novo no Claude')]));
 }
 addEventListener('pointerdown', (e) => lume.toque(e.target.className || e.target.tagName), true);

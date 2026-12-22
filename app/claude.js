@@ -113,7 +113,7 @@ function sessoes() {
       } catch { /* arquivo em uso: tenta na próxima volta */ }
     }
   }
-  return achadas.sort((a, b) => a.parado_ha - b.parado_ha).slice(0, 3);
+  return achadas.sort((a, b) => a.parado_ha - b.parado_ha);
 }
 
 module.exports = { sessoes, analisar };
